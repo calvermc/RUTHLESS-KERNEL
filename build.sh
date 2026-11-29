@@ -8,15 +8,29 @@ SOURCE_DIR="${SOURCE_DIR:-$WORK_DIR/Xiaomi_Kernel_OpenSource}"
 SOURCE_REPO="https://github.com/MiCode/Xiaomi_Kernel_OpenSource.git"
 SOURCE_BRANCH="dandelion-q-oss"
 DEFCONFIG="angelica_defconfig"
-JOBS="${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"
+JOBS="${JOBS:-2}"
 
-for tool in git make aarch64-linux-gnu-gcc; do
+for tool in git make; do
     command -v "$tool" >/dev/null 2>&1 || {
         echo "Missing required tool: $tool" >&2
-        echo "On Debian/Ubuntu install: git build-essential bc bison flex libssl-dev gcc-aarch64-linux-gnu" >&2
         exit 1
     }
 done
+
+# Prefer the GNU cross-compiler on Linux. On Termux, use Clang/LLVM
+# because the Debian aarch64-linux-gnu GCC package is not available there.
+if command -v aarch64-linux-gnu-gcc >/dev/null 2>&1; then
+    TOOLCHAIN=(CROSS_COMPILE=aarch64-linux-gnu-)
+    echo "Using GNU AArch64 cross-compiler."
+elif command -v clang >/dev/null 2>&1 && command -v ld.lld >/dev/null 2>&1; then
+    TOOLCHAIN=(CC="clang --target=aarch64-linux-gnu" HOSTCC=clang HOSTCXX=clang++ LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip)
+    echo "Using Clang/LLVM AArch64 cross-compilation."
+else
+    echo "No supported AArch64 toolchain found." >&2
+    echo "Debian/Ubuntu: install gcc-aarch64-linux-gnu." >&2
+    echo "Termux: pkg install clang lld llvm make git bc bison flex openssl libelf python perl" >&2
+    exit 1
+fi
 
 mkdir -p "$WORK_DIR" "$OUT_DIR"
 
@@ -40,8 +54,8 @@ if [[ ! -f "arch/arm64/configs/$DEFCONFIG" ]]; then
     exit 1
 fi
 
-make O="$OUT_DIR" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- "$DEFCONFIG"
-make O="$OUT_DIR" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j"$JOBS"
+make O="$OUT_DIR" ARCH=arm64 "${TOOLCHAIN[@]}" "$DEFCONFIG"
+make O="$OUT_DIR" ARCH=arm64 "${TOOLCHAIN[@]}" -j"$JOBS"
 
 IMAGE="$OUT_DIR/arch/arm64/boot/Image.gz"
 if [[ ! -s "$IMAGE" ]]; then
@@ -53,5 +67,7 @@ if [[ ! -s "$IMAGE" ]]; then
 fi
 
 echo "Kernel image built: $IMAGE"
-file "$IMAGE" || true
+if command -v file >/dev/null 2>&1; then
+    file "$IMAGE"
+fi
 echo "This is an experimental build artifact, not a verified flashable boot image."
