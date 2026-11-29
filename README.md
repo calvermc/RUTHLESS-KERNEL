@@ -21,7 +21,18 @@ chmod +x build.sh
 ./build.sh
 ```
 
-The script checks the upstream branch, kernel version and device defconfig before compiling. Output is placed in `out/`.
+On Termux (Android), use packages instead of apt/sudo:
+
+```sh
+pkg update && pkg upgrade
+pkg install git clang lld llvm make bc bison flex openssl libelf python perl
+ git clone https://github.com/calvermc/RUTHLESS-KERNEL.git
+cd RUTHLESS-KERNEL
+chmod +x build.sh
+JOBS=1 ./build.sh
+```
+
+Termux uses Clang/LLVM in the build script. Building a large 4.9 kernel on a phone can be slow and may run out of RAM or storage; keep at least several GB of free storage and start with `JOBS=1`. The script checks the upstream branch, kernel version and device defconfig before compiling. Output is placed in `out/`.
 
 ## Linux 5.4 port status
 
